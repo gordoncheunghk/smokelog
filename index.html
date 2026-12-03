@@ -38,6 +38,8 @@ body{background:#0b0f14;color:#e8eef6;font:16px/1.35 -apple-system,BlinkMacSyste
 #fix button{border:0;border-radius:8px;background:#1b3a4b;color:#c9ecff;font-size:12px;font-weight:800;padding:6px 10px}
 #pstrip{display:flex;gap:6px;overflow-x:auto;padding:2px 14px 8px;scrollbar-width:none}
 #pstrip::-webkit-scrollbar{display:none}
+#plgd{padding:0 14px 6px;font-size:11px;color:#64748b}
+#plgd b{color:#94a3b8;font-weight:600}
 .pc{flex:0 0 auto;border-radius:10px;background:#151d27;border:1px solid #1e2a38;padding:6px 9px;font-size:11px;color:#8b9cb0;text-align:center;line-height:1.25}
 .pc b{display:block;font-size:14px;color:#cfdae8;font-variant-numeric:tabular-nums}
 .pc.now{border-color:#2563eb;background:#0f1b2e}
@@ -105,7 +107,7 @@ pre.md{background:#0a1017;border:1px solid #18222e;border-radius:12px;padding:12
 <body>
 <div id="app">
   <div id="top">
-    <b>🚭 戒烟打卡</b><span id="ver">v1.0.0</span>
+    <b>🚭 戒烟打卡</b><span id="ver">v1.1.0</span>
     <div class="grow"></div>
     <span id="dateLbl">—</span>
   </div>
@@ -128,11 +130,12 @@ pre.md{background:#0a1017;border:1px solid #18222e;border-radius:12px;padding:12
   </div>
 
   <div id="pstrip"></div>
+  <div id="plgd">时段条：<b>已抽 / 上限</b>（上限 0 只统计不提醒）</div>
 
   <div id="acts">
     <button id="bN">念<small>有想抽的念头</small></button>
     <button id="bS">点<small>抽了一根</small></button>
-    <button id="bU">续<small>念头又来</small></button>
+    <button id="bU">续<small>抽完还想接一根</small></button>
     <button id="bR">挺过<small>没抽，忍住了</small></button>
   </div>
 
@@ -140,7 +143,7 @@ pre.md{background:#0a1017;border:1px solid #18222e;border-radius:12px;padding:12
     <button id="bFix">补打卡</button>
     <button id="bPer">时段</button>
     <button id="bStat">统计</button>
-    <button id="bExp">导出</button>
+    <button id="bExp">存档</button>
   </div>
 </div>
 
@@ -155,7 +158,7 @@ pre.md{background:#0a1017;border:1px solid #18222e;border-radius:12px;padding:12
 <script>
 (function(){
 'use strict';
-const LS='smokelog.v1', VER='v1.0.0';
+const LS='smokelog.v1', VER='v1.1.0';
 const WD=['周日','周一','周二','周三','周四','周五','周六'];
 
 const DEF=[
@@ -178,13 +181,19 @@ const pad=n=>String(n).padStart(2,'0');
 const uid=()=>Math.random().toString(36).slice(2,8);
 
 function load(){
-  try{const r=JSON.parse(localStorage.getItem(LS)||'null');
-    if(r&&r.v===1&&Array.isArray(r.periods)&&Array.isArray(r.events)) return r;
-  }catch(e){}
-  return {v:1,periods:DEF.map(p=>({id:uid(),n:p.n,f:p.f,t:p.t,lim:p.lim,fb:!!p.fb})),events:[],ep:null,start:dk(Date.now())};
+  let r=null;
+  try{r=JSON.parse(localStorage.getItem(LS)||'null');}catch(e){}
+  if(r&&r.v===1&&Array.isArray(r.periods)&&Array.isArray(r.events)){
+    if(typeof r.daily!=='number')r.daily=20;
+    if(typeof r.minGap!=='number')r.minGap=20;
+    if(!r.sync)r.sync={on:false,repo:'',token:'',path:'smoke/'};
+    return r;
+  }
+  return {v:1,periods:DEF.map(p=>({id:uid(),n:p.n,f:p.f,t:p.t,lim:p.lim,fb:!!p.fb})),events:[],ep:null,start:dk(Date.now()),
+    daily:20,minGap:20,sync:{on:false,repo:'gordoncheunghk/smokelog-data',token:'',path:'smoke/'}};
 }
 let S=load();
-function save(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}}
+function save(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){} if(S&&S.sync&&S.sync.on)schedulePush(dk(Date.now()));}
 
 /* ---------- 时间工具 ---------- */
 function dk(ms){const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
@@ -208,6 +217,12 @@ function periodAt(ms){
   return fbPeriod();
 }
 function periodName(e){const p=periodById(e.pid);return p?p.n:'未分';}
+function evLabel(e){
+  if(e.k==='s')return '点烟'+((e.qty||1)>1?' ×'+e.qty:'');
+  if(e.k==='r')return '挺过';
+  if(e.k==='u')return '续念';
+  return '念头';
+}
 
 /* ---------- 统计 ---------- */
 function evsOf(key){return S.events.filter(e=>dk(e.t)===key).sort((a,b)=>a.t-b.t);}
@@ -220,12 +235,14 @@ function dayStat(key){
   const resGaps=gaps.concat(winGaps);
   const sum=resGaps.reduce((a,b)=>a+b,0);
   const periods=S.periods.map(p=>({p,c:cntOf(evs,p.id)}));
-  return {key,evs,sm,rs,total,crav:evs.filter(e=>e.k==='n').length,
+  return {key,evs,sm,rs,total,
+    crav:evs.filter(e=>e.k==='n'||e.k==='u').length,
+    urge:evs.filter(e=>e.k==='u').length,
     direct:sm.filter(e=>e.gap==null).length,resisted:rs.length,
     avg:resGaps.length?sum/resGaps.length:null,
     max:resGaps.length?Math.max.apply(null,resGaps):null,
     min:resGaps.length?Math.min.apply(null,resGaps):null,
-    periods,limit:S.periods.reduce((a,p)=>a+(p.lim||0),0)};
+    periods,limit:S.daily,perLimit:S.periods.reduce((a,p)=>a+(p.lim||0),0)};
 }
 function lastSmoke(){let t=null;S.events.forEach(e=>{if(e.k==='s'&&(t==null||e.t>t))t=e.t;});return t;}
 
@@ -239,9 +256,13 @@ function render(){
   $('#todayLim').textContent=st.limit||'—';
   $('#todayCrav').textContent=st.crav;
   $('#todayRes').textContent=st.resisted;
-  const over=st.periods.filter(x=>x.p.lim>0&&x.c>x.p.lim);
-  const stateTxt=over.length?'<span style="color:#fca5a5">超上限：'+over.map(x=>x.p.n+' +'+(x.c-x.p.lim)).join('、')+'</span>'
-    :('均时差 '+(st.avg!=null?durCN(st.avg):'—')+' · 最长 '+(st.max!=null?durCN(st.max):'—'));
+  const overP=st.periods.filter(x=>x.p.lim>0&&x.c>x.p.lim);
+  const overD=S.daily>0&&st.total>S.daily;
+  let stateTxt;
+  if(overD)stateTxt='<span style="color:#fca5a5">超日承诺 '+(st.total-S.daily)+' 根</span>';
+  else if(st.total===S.daily&&S.daily>0)stateTxt='<span style="color:#fbbf24">已到日承诺上限</span>';
+  else if(overP.length)stateTxt='<span style="color:#fca5a5">超时段：'+overP.map(x=>x.p.n+' +'+(x.c-x.p.lim)).join('、')+'</span>';
+  else stateTxt='均时差 '+(st.avg!=null?durCN(st.avg):'—')+' · 最长 '+(st.max!=null?durCN(st.max):'—');
   $('#todayState').innerHTML=stateTxt;
 
   const ls=lastSmoke();
@@ -251,10 +272,11 @@ function render(){
   $('#pend').classList.toggle('on',!!ep);
   if(ep){
     $('#pendT').textContent=dur(Date.now()-ep.start);
-    $('#pendU').textContent=ep.urges.length?('· 续念 '+ep.urges.length+' 次'):'';
+    $('#pendU').textContent=ep.resets?('· 续抽念头 '+ep.resets+' 次'):'';
   }
 
   const strip=$('#pstrip');
+  $('#plgd').style.display=strip.children.length?'block':'none';
   strip.innerHTML='';
   st.periods.forEach(({p,c})=>{
     if(!c&&p.id!==(periodAt(Date.now())||{}).id)return;
@@ -290,42 +312,54 @@ function addEvent(o){
   o.id=uid();
   S.events.push(o);
   save();
+  schedulePush(dk(o.t));
   return o;
 }
-function checkLimit(pid,qty){
-  const p=periodById(pid);if(!p||!p.lim)return;
-  const c=cntOf(evsOf(todayKey()),pid);
-  if(c>p.lim){toast('⚠️ '+p.n+' 已 '+c+' 根 / 上限 '+p.lim,1);buzz([40,60,40]);}
-  else if(c===p.lim){toast('⚠️ '+p.n+' 到上限 '+p.lim+' 根了',1);buzz(120);}
+function checkLimit(pid,qty,gapPrev){
+  const msgs=[];
+  const p=periodById(pid);
+  if(p&&p.lim){
+    const c=cntOf(evsOf(todayKey()),pid);
+    if(c>p.lim)msgs.push(p.n+' '+c+'/'+p.lim+'（超 '+(c-p.lim)+'）');
+    else if(c===p.lim)msgs.push(p.n+' 到顶 '+c);
+  }
+  if(S.minGap>0&&gapPrev!=null&&gapPrev<S.minGap*60000)msgs.push('距上根仅 '+durCN(gapPrev)+'（<'+S.minGap+'分）');
+  const st=dayStat(todayKey());
+  if(S.daily>0&&st.total>S.daily)msgs.push('今日 '+st.total+' 根 · 超日承诺 '+S.daily);
+  if(!msgs.length)return;
+  toast('⚠️ '+msgs.join(' · '),1);buzz([40,60,40]);
 }
 function doCrave(kind){
   const now=Date.now();
-  if(!S.ep){S.ep={start:now,urges:[]};}
-  else if(kind==='u'){S.ep.urges.push(now);}
-  else{S.ep.urges.push(now);}
-  addEvent({t:now,k:'n',pid:(periodAt(now)||{}).id||null});
+  const pid=(periodAt(now)||{}).id||null;
+  if(S.ep){S.ep.start=now;S.ep.resets=(S.ep.resets||0)+1;}
+  else S.ep={start:now,resets:0};
+  addEvent({t:now,k:kind,pid});
   save();render();
-  toast(kind==='u'?'续念已记（'+ (S.ep.urges.length) +' 次）':'念头开始记时');
+  toast(kind==='u'?'续抽念头 · 计时从此刻重算':'念头已记 · 计时开始');
   buzz(30);
 }
 function doSmoke(){
   const now=Date.now();
   const pid=(periodAt(now)||{}).id||null;
+  const prev=lastSmoke();
+  const gapPrev=prev?now-prev:null;
   const gap=S.ep?now-S.ep.start:null;
-  const urg=S.ep?S.ep.urges.length:0;
+  const urg=S.ep?(S.ep.resets||0):0;
   const e=addEvent({t:now,k:'s',pid,qty:1,gap,urg});
   S.ep=null;save();
   lastAdded={id:e.id,at:now,qty:1,pn:(periodById(pid)||{n:'未分'}).n};
-  render();checkLimit(pid,1);
+  render();
   if(gap!=null)toast('已记 1 根 · 这次忍了 '+durCN(gap));
   else toast('已记 1 根（未记念头）');
   buzz([20,40,20]);
+  setTimeout(()=>checkLimit(pid,1,gapPrev),150);
 }
 function doResist(){
   const now=Date.now();
   if(!S.ep){toast('先点「念」记下念头，再点「挺过」');buzz(20);return;}
   const gap=now-S.ep.start;
-  addEvent({t:now,k:'r',pid:(periodAt(now)||{}).id||null,gap,urg:S.ep.urges.length});
+  addEvent({t:now,k:'r',pid:(periodAt(now)||{}).id||null,gap,urg:S.ep.resets||0});
   S.ep=null;save();render();
   toast('挺住了 · 忍了 '+durCN(gap));buzz([30,50,30]);
 }
@@ -334,7 +368,7 @@ function doResist(){
 function undo(){
   if(!S.events.length){toast('没有可撤销的记录');return;}
   const e=S.events.pop();
-  const nm={n:'念头',s:'点烟',r:'挺过'}[e.k]||'记录';
+  const nm={n:'念头',s:'点烟',r:'挺过',u:'续念'}[e.k]||'记录';
   save();render();
   toast('已撤销：'+hm(e.t)+' '+nm);
 }
@@ -392,9 +426,11 @@ function renderFix(){
     const p=periodById(fx.pid);
     const e=addEvent({t:fx.t,k:'s',pid:fx.pid,qty:fx.qty,gap:null,urg:0,makeup:true});
     lastAdded={id:e.id,at:Date.now(),qty:fx.qty,pn:p?p.n:'未分'};
+    const prevs=S.events.filter(x=>x.k==='s'&&x.t<fx.t&&x.id!==e.id).sort((a,b)=>b.t-a.t)[0];
+    const gp=prevs?fx.t-prevs.t:null;
     closeSheet();render();
     toast('已补记 '+fx.qty+' 根 · '+(p?p.n:''));buzz(40);
-    setTimeout(()=>checkLimit(fx.pid,fx.qty),120);
+    setTimeout(()=>checkLimit(fx.pid,fx.qty,gp),120);
   };
   $('#fxCancel').onclick=closeSheet;
   upd();
@@ -406,7 +442,7 @@ function openPeriodForDay(pid,c){
   const evs=evsOf(todayKey()).filter(e=>e.pid===pid);
   let rows='';
   evs.forEach(e=>{
-    rows+='<tr><td>'+hm(e.t)+'</td><td>'+(e.k==='s'?'点 '+((e.qty||1)>1?e.qty+'根':''):e.k==='r'?'挺过':'念头')+'</td><td class="r">'+(e.gap!=null?durCN(e.gap):'—')+'</td></tr>';
+    rows+='<tr><td>'+hm(e.t)+'</td><td>'+evLabel(e)+'</td><td class="r">'+(e.gap!=null?durCN(e.gap):'—')+'</td></tr>';
   });
   openSheet(p.n+' · 今日 '+c+(p.lim?' / '+p.lim:'')+' 根');
   $('#shBody').innerHTML=
@@ -429,9 +465,22 @@ function renderPeriods(){
       '<button data-edit="'+p.id+'">改</button></div>';
   });
   $('#shBody').innerHTML=
-    '<div class="h">今日合计 '+st.total+' 根 · 上限合计 '+st.limit+' 根</div>'+rows+
+    '<div class="h">每日承诺上限（你自己定的数）</div>'+
+    '<div class="step"><button data-set="d-">−</button><div class="v" id="vDaily">'+S.daily+' 根</div><button data-set="d+">+</button></div>'+
+    '<div class="h">连抽最短间隔提醒</div>'+
+    '<div class="step"><button data-set="g-">−5</button><div class="v" id="vGap">'+(S.minGap?S.minGap+' 分':'不提醒')+'</div><button data-set="g+">+5</button></div>'+
+    '<div class="note">两根间隔小于这个数就提示；调到 0 = 不提醒。今日已 '+st.total+' 根 / 承诺 '+S.daily+' 根。</div>'+
+    '<div class="h">时段小计（今日 '+st.total+' 根）</div>'+rows+
     '<button class="prim blue" id="pAdd">＋ 添加时段</button>'+
-    '<div class="note">有时间段的按手机时间自动归类；「手动归类」的时段（厕所、喝茶…）要点「改时段」或在补打卡里选。上限 0 = 不提醒。</div>';
+    '<div class="note">有时间段的按手机时间自动归类；「手动归类」的时段（厕所、喝茶…）要点「改时段」或在补打卡里选。时段上限 0 = 不提醒。</div>';
+  $('#shBody').querySelectorAll('[data-set]').forEach(el=>el.onclick=()=>{
+    const k=el.dataset.set;
+    if(k==='d+')S.daily=Math.min(80,(S.daily||0)+1);
+    if(k==='d-')S.daily=Math.max(0,(S.daily||0)-1);
+    if(k==='g+')S.minGap=Math.min(180,(S.minGap||0)+5);
+    if(k==='g-')S.minGap=Math.max(0,(S.minGap||0)-5);
+    save();renderPeriods();render();
+  });
   $('#pAdd').onclick=()=>editPeriod(null);
   $('#shBody').querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>editPeriod(el.dataset.edit));
 }
@@ -521,8 +570,7 @@ function openStat(){
   });
   let drows='';
   st.evs.forEach(e=>{
-    const nm=e.k==='s'?('点'+((e.qty||1)>1?' ×'+e.qty:'')):e.k==='r'?'挺过':'念头';
-    drows+='<tr'+(e.gap!=null?'':'')+'><td>'+hm(e.t)+'</td><td>'+nm+'</td><td>'+periodName(e)+'</td><td class="r">'+(e.gap!=null?durCN(e.gap):'—')+'</td></tr>';
+    drows+='<tr><td>'+hm(e.t)+'</td><td>'+evLabel(e)+'</td><td>'+periodName(e)+'</td><td class="r">'+(e.gap!=null?durCN(e.gap):'—')+'</td></tr>';
   });
   let hrows='',days=[];
   for(let i=0;i<14;i++){
@@ -538,7 +586,7 @@ function openStat(){
   $('#shBody').innerHTML=
     '<div class="kv">'+
       '<div><span>今日抽了</span><b>'+st.total+' 根</b></div>'+
-      '<div><span>念头 / 挺过</span><b>'+st.crav+' / '+st.resisted+'</b></div>'+
+      '<div><span>念头（续念 '+st.urge+'）</span><b>'+st.crav+' · 挺过 '+st.resisted+'</b></div>'+
       '<div><span>念→点 平均时差</span><b>'+(st.avg!=null?durCN(st.avg):'—')+'</b></div>'+
       '<div><span>最长忍住</span><b>'+(st.max!=null?durCN(st.max):'—')+'</b></div>'+
     '</div>'+
@@ -557,8 +605,8 @@ function mdDay(key,withHead){
   const gaps=[];st.sm.forEach(e=>{if(e.gap!=null)gaps.push(e.gap);});
   st.rs.forEach(e=>{if(e.gap!=null)gaps.push(e.gap);});
   const fm='---\ntype: smoke-log\ndate: '+key+'\nweekday: '+WD[d.getDay()]+
-    '\nsmoked: '+st.total+'\ndaily_limit: '+st.limit+
-    '\ncravings: '+st.crav+'\nresisted: '+st.resisted+
+    '\nsmoked: '+st.total+'\ndaily_commit: '+st.limit+
+    '\ncravings: '+st.crav+'\ncravings_urge: '+st.urge+'\nresisted: '+st.resisted+
     '\ndirect_smokes: '+st.direct+
     '\navg_gap_min: '+(st.avg!=null?Math.round(st.avg/60000):'null')+
     '\nmax_gap_min: '+(st.max!=null?Math.round(st.max/60000):'null')+
@@ -572,14 +620,13 @@ function mdDay(key,withHead){
   if(!periodRows)periodRows='| （无） | 0 | — | — |\n';
   let detail='';
   st.evs.forEach(e=>{
-    const nm=e.k==='s'?('点烟'+((e.qty||1)>1?' ×'+e.qty:'')):e.k==='r'?'挺过':'念头';
-    detail+='| '+hm(e.t)+' | '+nm+' | '+periodName(e)+' | '+(e.gap!=null?durCN(e.gap):'—')+' |\n';
+    detail+='| '+hm(e.t)+' | '+evLabel(e)+' | '+periodName(e)+' | '+(e.gap!=null?durCN(e.gap):'—')+' |\n';
   });
   let s='';
   if(withHead)s+=fm;
   s+='## '+key+'（'+WD[d.getDay()]+'）\n\n';
-  s+='- 抽了 **'+st.total+' 根**（今日上限合计 '+st.limit+'）\n';
-  s+='- 念头 '+st.crav+' 次 · 挺过 '+st.resisted+' 次 · 无念直接抽 '+st.direct+' 次\n';
+  s+='- 抽了 **'+st.total+' 根**（日承诺 '+st.limit+' 根）\n';
+  s+='- 念头 '+st.crav+' 次（其中续念 '+st.urge+'）· 挺过 '+st.resisted+' 次 · 无念直接抽 '+st.direct+' 次\n';
   s+='- 念→点 平均时差 **'+(st.avg!=null?durCN(st.avg):'—')+'** · 最长 '+(st.max!=null?durCN(st.max):'—')+'\n\n';
   s+='### 时段小计\n\n| 时段 | 根数 | 上限 | 状态 |\n| --- | --- | --- | --- |\n'+periodRows;
   s+='\n### 明细\n\n| 时间 | 事件 | 时段 | 时差 |\n| --- | --- | --- | --- |\n'+detail;
@@ -621,11 +668,77 @@ function download(name,txt,type){
     toast('已下载 '+name);
   }catch(e){toast('下载被浏览器拦，改用复制');}
 }
+/* ---------- GitHub 自动存档 ---------- */
+let pushT=null,pushK=[];
+function ghOK(){return !!(S.sync&&S.sync.repo&&S.sync.token);}
+function ghH(){return {'Accept':'application/vnd.github+json','Authorization':'Bearer '+S.sync.token,'Content-Type':'application/json'};}
+function ghPathStr(){let p=(S.sync.path||'smoke/').trim();if(p&&p.slice(-1)!=='/')p+='/';return p;}
+function b64u(str){
+  const b=new TextEncoder().encode(str);let s='';
+  for(let i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);
+  return btoa(s);
+}
+async function ghGetSha(path){
+  const r=await fetch('https://api.github.com/repos/'+S.sync.repo+'/contents/'+path,{headers:ghH(),cache:'no-store'});
+  if(r.status===404)return null;
+  if(!r.ok){
+    let m='HTTP '+r.status;
+    try{const j=await r.json();m=j.message||m;}catch(e){}
+    if(r.status===401)m+='（token 无效或过期）';
+    if(r.status===403)m+='（token 没有 Contents 写权限）';
+    throw new Error(m);
+  }
+  const j=await r.json();return j.sha;
+}
+async function ghPut(path,content,msg){
+  const sha=await ghGetSha(path);
+  const body={message:msg,content:b64u(content)};
+  if(sha)body.sha=sha;
+  const r=await fetch('https://api.github.com/repos/'+S.sync.repo+'/contents/'+path,{method:'PUT',headers:ghH(),body:JSON.stringify(body)});
+  if(!r.ok){
+    let m='HTTP '+r.status;
+    try{const j=await r.json();m=j.message||m;}catch(e){}
+    throw new Error(m);
+  }
+  return true;
+}
+async function syncDay(key){return ghPut(ghPathStr()+'smoke_'+key+'.md',mdDay(key,true),'smoke '+key);}
+async function syncAll(){
+  const keys=Array.from(new Set(S.events.map(e=>dk(e.t)))).sort();
+  let n=0;
+  for(const k of keys){await ghPut(ghPathStr()+'smoke_'+k+'.md',mdDay(k,true),'smoke '+k);n++;}
+  await ghPut(ghPathStr()+'smoke_all.md',mdAll(),'smoke all');
+  return n;
+}
+function schedulePush(key){
+  if(!S.sync||!S.sync.on||!ghOK())return;
+  if(key&&pushK.indexOf(key)<0)pushK.push(key);
+  clearTimeout(pushT);
+  pushT=setTimeout(runPush,6000);
+}
+async function runPush(){
+  const ks=pushK.slice();pushK=[];
+  if(!ks.length)return;
+  for(const k of ks){
+    try{await syncDay(k);toast('☁️ 已自动存档 '+k);}
+    catch(e){toast('自动存档失败：'+e.message,1);}
+  }
+}
+
 function openExport(){
-  openSheet('导出 / 存档');
+  openSheet('存档 / 导出');
   const key=todayKey();
   const t1=mdDay(key,true), t2=mdAll();
+  const sy=S.sync||{on:false,repo:'',token:'',path:'smoke/'};
   $('#shBody').innerHTML=
+   '<div class="h">☁️ 自动存档（GitHub 私有仓库）</div>'+
+   '<input type="text" id="syRepo" placeholder="owner/repo，例：gordoncheunghk/smokelog-data" value="'+esc(sy.repo||'')+'">'+
+   '<input type="text" id="syTok" placeholder="fine-grained token（Contents: Read and write）" value="'+esc(sy.token||'')+'" style="margin-top:8px">'+
+   '<input type="text" id="syPath" placeholder="smoke/" value="'+esc(sy.path||'smoke/')+'" style="margin-top:8px">'+
+   '<button class="prim blue sm" id="sySave">保存设置</button>'+
+   '<button class="prim ghost sm" id="syOn">自动存档：'+(sy.on?'已开':'关')+'</button>'+
+   '<button class="prim ghost sm" id="syNow">立即同步全部</button>'+
+   '<div class="note">开自动存档：GitHub → Settings → Developer settings → Fine-grained tokens → 只勾选 <b>smokelog-data</b> 这一个仓库，权限选 <b>Contents: Read and write</b>，生成后贴进上面第二栏。开启后每次记录 6 秒后自动推当天 MD；Mac 端每 3 小时拉进 vault。token 只存这台手机的浏览器里。</div>'+
    '<div class="h">今日 Markdown（smoke_' + key + '.md）</div>'+
    '<pre class="md" id="md1">'+esc(t1)+'</pre>'+
    '<button class="prim blue sm" id="cp1">复制今日 MD</button>'+
@@ -637,7 +750,33 @@ function openExport(){
    '<div class="h">备份 / 恢复（换手机用）</div>'+
    '<button class="prim ghost sm" id="dlj">下载 JSON 备份</button>'+
    '<label class="prim ghost sm" style="display:flex;align-items:center;justify-content:center;margin-top:10px">导入 JSON 备份<input type="file" id="upj" accept=".json,application/json" style="display:none"></label>'+
-   '<div class="note">Safari 下载会进「文件 → 下载」；放进 iCloud 或 Obsidian vault 的 personal/戒烟打卡/ 就是存档。</div>';
+   '<div class="note">Safari 下载会进「文件 → 下载」；vault 里已建好 personal/戒烟打卡.md 接这些存档。</div>';
+  const saveSync=()=>{
+    S.sync.repo=$('#syRepo').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/\.git$/,'');
+    S.sync.token=$('#syTok').value.trim();
+    S.sync.path=$('#syPath').value.trim()||'smoke/';
+    save();
+  };
+  $('#sySave').onclick=()=>{saveSync();toast('设置已保存');};
+  $('#syOn').onclick=async()=>{
+    saveSync();
+    S.sync.on=!S.sync.on;
+    $('#syOn').textContent='自动存档：'+(S.sync.on?'已开':'关');
+    save();
+    if(S.sync.on){
+      if(!ghOK()){toast('先填仓库和 token');return;}
+      toast('正在同步全部…');
+      try{const n=await syncAll();toast('已同步 '+n+' 天到仓库');}
+      catch(e){S.sync.on=false;save();$('#syOn').textContent='自动存档：关';toast('同步失败：'+e.message,1);}
+    }
+  };
+  $('#syNow').onclick=async()=>{
+    saveSync();
+    if(!ghOK()){toast('先填仓库和 token');return;}
+    toast('正在同步全部…');
+    try{const n=await syncAll();toast('已同步 '+n+' 天');}
+    catch(e){toast('同步失败：'+e.message,1);}
+  };
   $('#cp1').onclick=()=>copyText(t1);
   $('#dl1').onclick=()=>download('smoke_'+key+'.md',t1);
   $('#cp2').onclick=()=>copyText(t2);
