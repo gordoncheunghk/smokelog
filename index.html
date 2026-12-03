@@ -46,18 +46,17 @@ body{background:#0b0f14;color:#e8eef6;font:16px/1.35 -apple-system,BlinkMacSyste
 .pc.over{border-color:#dc2626;background:#2a0f12}
 .pc.over b{color:#fca5a5}
 .pc.full b{color:#fbbf24}
-#acts{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1.35fr .62fr;gap:8px;padding:0 14px 4px;min-height:0}
+#acts{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr;gap:12px;padding:0 14px 4px;min-height:0}
 #acts button{border:0;border-radius:18px;font-weight:800;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0}
 #acts button small{font-size:11px;font-weight:600;opacity:.72;letter-spacing:0}
 #bN{background:linear-gradient(180deg,#fcd34d,#f59e0b);color:#2a1a00;font-size:clamp(26px,7vw,36px)}
 #bS{background:linear-gradient(180deg,#fb7185,#dc2626);color:#2a0407;font-size:clamp(26px,7vw,36px)}
-#bU{background:#17222f;color:#9fd8f5;font-size:clamp(17px,4.4vw,22px);border:1px solid #23384a}
-#bR{background:#0f2a1c;color:#86efac;font-size:clamp(17px,4.4vw,22px);border:1px solid #1d4b32}
+#bN.u{background:linear-gradient(180deg,#7dd3fc,#0284c7);color:#03202e}
 #acts button:active{filter:brightness(.92);transform:scale(.987)}
 #bar3{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px 14px calc(10px + env(safe-area-inset-bottom))}
 #bar3 button{height:46px;border:0;border-radius:12px;background:#1b2430;color:#cfdae8;font-size:13px;font-weight:700}
 #bar3 button:active{background:#26313f}
-#toast{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);background:#1f2a38;color:#e8eef6;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.18s;max-width:86vw;text-align:center;z-index:60}
+#toast{position:fixed;left:50%;top:calc(50px + env(safe-area-inset-top));transform:translateX(-50%) translateY(-8px);background:#1f2a38;color:#e8eef6;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.18s;max-width:86vw;text-align:center;z-index:60}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 #toast.warn{background:#3b1216;color:#fecaca}
 /* sheet */
@@ -107,21 +106,21 @@ pre.md{background:#0a1017;border:1px solid #18222e;border-radius:12px;padding:12
 <body>
 <div id="app">
   <div id="top">
-    <b>🚭 戒烟打卡</b><span id="ver">v1.1.0</span>
+    <b>🚭 戒烟打卡</b><span id="ver">v1.2.0</span>
     <div class="grow"></div>
     <span id="dateLbl">—</span>
   </div>
 
   <div id="hero">
     <div class="big"><span id="todayN">0</span><small>根</small></div>
-    <div class="lim">上限 <b id="todayLim">0</b> · 念头 <b id="todayCrav">0</b> · 挺过 <b id="todayRes">0</b><br><span id="todayState">—</span></div>
+    <div class="lim">日承诺 <b id="todayLim">0</b> · 念头 <b id="todayCrav">0</b><br><span id="todayState">—</span></div>
     <div class="grow"></div>
     <div id="since"><b id="sinceT">—</b><span>距上根</span></div>
   </div>
 
   <div id="pend">
     <span>念头</span><b id="pendT">0:00</b><span id="pendU"></span>
-    <div class="grow"></div><span style="font-weight:600;font-size:11px;color:#a16207">点「点」=抽了 · 点「挺过」=忍过</span>
+    <div class="grow"></div><span style="font-weight:600;font-size:11px;color:#a16207">「念」起计时 · 「点」记点火</span>
   </div>
 
   <div id="fix">
@@ -133,10 +132,8 @@ pre.md{background:#0a1017;border:1px solid #18222e;border-radius:12px;padding:12
   <div id="plgd">时段条：<b>已抽 / 上限</b>（上限 0 只统计不提醒）</div>
 
   <div id="acts">
-    <button id="bN">念<small>有想抽的念头</small></button>
-    <button id="bS">点<small>抽了一根</small></button>
-    <button id="bU">续<small>抽完还想接一根</small></button>
-    <button id="bR">挺过<small>没抽，忍住了</small></button>
+    <button id="bN">念<small id="bNsub">有想抽的念头</small></button>
+    <button id="bS">点<small>点火 · 抽了这一根</small></button>
   </div>
 
   <div id="bar3">
@@ -158,7 +155,7 @@ pre.md{background:#0a1017;border:1px solid #18222e;border-radius:12px;padding:12
 <script>
 (function(){
 'use strict';
-const LS='smokelog.v1', VER='v1.1.0';
+const LS='smokelog.v1', VER='v1.2.0';
 const WD=['周日','周一','周二','周三','周四','周五','周六'];
 
 const DEF=[
@@ -255,7 +252,6 @@ function render(){
   $('#todayN').textContent=st.total;
   $('#todayLim').textContent=st.limit||'—';
   $('#todayCrav').textContent=st.crav;
-  $('#todayRes').textContent=st.resisted;
   const overP=st.periods.filter(x=>x.p.lim>0&&x.c>x.p.lim);
   const overD=S.daily>0&&st.total>S.daily;
   let stateTxt;
@@ -265,8 +261,7 @@ function render(){
   else stateTxt='均时差 '+(st.avg!=null?durCN(st.avg):'—')+' · 最长 '+(st.max!=null?durCN(st.max):'—');
   $('#todayState').innerHTML=stateTxt;
 
-  const ls=lastSmoke();
-  $('#sinceT').textContent=ls?dur(Date.now()-ls):'—';
+  syncLabel();
 
   const ep=S.ep;
   $('#pend').classList.toggle('on',!!ep);
@@ -299,6 +294,16 @@ function render(){
   }
 }
 
+// 主按钮：距上根在「连抽最短间隔」内就显示「续」
+function syncLabel(){
+  const ls=lastSmoke();
+  const sinceMs=ls?Date.now()-ls:null;
+  const chained=S.minGap>0&&sinceMs!=null&&sinceMs<S.minGap*60000;
+  $('#bN').innerHTML=(chained?'续':'念')+'<small>'+(chained?('距上根 '+durCN(sinceMs)+' · 想再接一根'):'有想抽的念头')+'</small>';
+  $('#bN').classList.toggle('u',chained);
+  $('#sinceT').textContent=ls?dur(sinceMs):'—';
+}
+
 /* ---------- toast / 震动 ---------- */
 let tt=null;
 function toast(msg,warn){
@@ -329,14 +334,16 @@ function checkLimit(pid,qty,gapPrev){
   if(!msgs.length)return;
   toast('⚠️ '+msgs.join(' · '),1);buzz([40,60,40]);
 }
-function doCrave(kind){
+function doCrave(){
   const now=Date.now();
   const pid=(periodAt(now)||{}).id||null;
+  const ls=lastSmoke();
+  const chained=S.minGap>0&&ls&&now-ls<S.minGap*60000;
   if(S.ep){S.ep.start=now;S.ep.resets=(S.ep.resets||0)+1;}
   else S.ep={start:now,resets:0};
-  addEvent({t:now,k:kind,pid});
+  addEvent({t:now,k:chained?'u':'n',pid});
   save();render();
-  toast(kind==='u'?'续抽念头 · 计时从此刻重算':'念头已记 · 计时开始');
+  toast(chained?'续抽念头已记 · 距上根 '+durCN(now-ls):'念头已记 · 计时开始');
   buzz(30);
 }
 function doSmoke(){
@@ -354,14 +361,6 @@ function doSmoke(){
   else toast('已记 1 根（未记念头）');
   buzz([20,40,20]);
   setTimeout(()=>checkLimit(pid,1,gapPrev),150);
-}
-function doResist(){
-  const now=Date.now();
-  if(!S.ep){toast('先点「念」记下念头，再点「挺过」');buzz(20);return;}
-  const gap=now-S.ep.start;
-  addEvent({t:now,k:'r',pid:(periodAt(now)||{}).id||null,gap,urg:S.ep.resets||0});
-  S.ep=null;save();render();
-  toast('挺住了 · 忍了 '+durCN(gap));buzz([30,50,30]);
 }
 
 /* ---------- 撤销 ---------- */
@@ -578,7 +577,7 @@ function openStat(){
     const s=dayStat(d);
     if(!s.evs.length)continue;
     days.push(s);
-    hrows+='<tr'+(d===key?' class="me"':'')+'><td>'+d.slice(5)+' '+WD[new Date(d+'T12:00:00').getDay()]+'</td><td class="r">'+s.total+'</td><td class="r">'+s.crav+'</td><td class="r">'+s.resisted+'</td><td class="r">'+(s.avg!=null?Math.round(s.avg/60000)+'分':'—')+'</td><td class="r">'+(s.max!=null?Math.round(s.max/60000)+'分':'—')+'</td></tr>';
+    hrows+='<tr'+(d===key?' class="me"':'')+'><td>'+d.slice(5)+' '+WD[new Date(d+'T12:00:00').getDay()]+'</td><td class="r">'+s.total+'</td><td class="r">'+s.crav+'</td><td class="r">'+s.urge+'</td><td class="r">'+(s.avg!=null?Math.round(s.avg/60000)+'分':'—')+'</td><td class="r">'+(s.max!=null?Math.round(s.max/60000)+'分':'—')+'</td></tr>';
   }
   const last7=days.slice(0,7);
   const tot7=last7.reduce((a,s)=>a+s.total,0);
@@ -586,16 +585,16 @@ function openStat(){
   $('#shBody').innerHTML=
     '<div class="kv">'+
       '<div><span>今日抽了</span><b>'+st.total+' 根</b></div>'+
-      '<div><span>念头（续念 '+st.urge+'）</span><b>'+st.crav+' · 挺过 '+st.resisted+'</b></div>'+
+      '<div><span>念头（其中续念）</span><b>'+st.crav+' · 续 '+st.urge+'</b></div>'+
       '<div><span>念→点 平均时差</span><b>'+(st.avg!=null?durCN(st.avg):'—')+'</b></div>'+
-      '<div><span>最长忍住</span><b>'+(st.max!=null?durCN(st.max):'—')+'</b></div>'+
+      '<div><span>念→点 最长时差</span><b>'+(st.max!=null?durCN(st.max):'—')+'</b></div>'+
     '</div>'+
     '<div class="h">时段小计（今日）</div>'+
     '<table class="tbl"><tr><th>时段</th><th class="r">根数</th><th class="r">上限</th><th class="r">状态</th></tr>'+prows+'</table>'+
     '<div class="h">明细（今日）</div>'+
     (drows?'<table class="tbl"><tr><th>时间</th><th>事件</th><th>时段</th><th class="r">时差</th></tr>'+drows+'</table>':'<div class="note">今天还没有记录。</div>')+
     '<div class="h">近 14 天（日均近 7 天 '+avg7+' 根/天）</div>'+
-    (hrows?'<table class="tbl"><tr><th>日期</th><th class="r">根</th><th class="r">念</th><th class="r">挺过</th><th class="r">均时差</th><th class="r">最长</th></tr>'+hrows+'</table>':'<div class="note">还没有历史数据。</div>');
+    (hrows?'<table class="tbl"><tr><th>日期</th><th class="r">根</th><th class="r">念</th><th class="r">续</th><th class="r">均时差</th><th class="r">最长</th></tr>'+hrows+'</table>':'<div class="note">还没有历史数据。</div>');
 }
 
 /* ---------- Markdown ---------- */
@@ -626,7 +625,7 @@ function mdDay(key,withHead){
   if(withHead)s+=fm;
   s+='## '+key+'（'+WD[d.getDay()]+'）\n\n';
   s+='- 抽了 **'+st.total+' 根**（日承诺 '+st.limit+' 根）\n';
-  s+='- 念头 '+st.crav+' 次（其中续念 '+st.urge+'）· 挺过 '+st.resisted+' 次 · 无念直接抽 '+st.direct+' 次\n';
+  s+='- 念头 '+st.crav+' 次（其中续念 '+st.urge+'）· 无念直接抽 '+st.direct+' 次'+(st.resisted?' · 挺过 '+st.resisted+' 次（旧记录）':'')+'\n';
   s+='- 念→点 平均时差 **'+(st.avg!=null?durCN(st.avg):'—')+'** · 最长 '+(st.max!=null?durCN(st.max):'—')+'\n\n';
   s+='### 时段小计\n\n| 时段 | 根数 | 上限 | 状态 |\n| --- | --- | --- | --- |\n'+periodRows;
   s+='\n### 明细\n\n| 时间 | 事件 | 时段 | 时差 |\n| --- | --- | --- | --- |\n'+detail;
@@ -636,10 +635,10 @@ function mdAll(){
   const keys=Array.from(new Set(S.events.map(e=>dk(e.t)))).sort().reverse();
   if(!keys.length)return '# 戒烟打卡\n\n还没有记录。\n';
   let s='---\ntype: smoke-log-archive\nrange: '+keys[keys.length-1]+' ~ '+keys[0]+'\ndays: '+keys.length+'\ntags: [戒烟打卡]\n---\n\n# 🚭 戒烟打卡存档\n\n';
-  s+='| 日期 | 根数 | 念头 | 挺过 | 均时差 | 最长 |\n| --- | --- | --- | --- | --- | --- |\n';
+  s+='| 日期 | 根数 | 念头 | 续念 | 均时差 | 最长 |\n| --- | --- | --- | --- | --- | --- |\n';
   keys.forEach(k=>{
     const st=dayStat(k);
-    s+='| '+k+' | '+st.total+' | '+st.crav+' | '+st.resisted+' | '+(st.avg!=null?Math.round(st.avg/60000)+'分':'—')+' | '+(st.max!=null?Math.round(st.max/60000)+'分':'—')+' |\n';
+    s+='| '+k+' | '+st.total+' | '+st.crav+' | '+st.urge+' | '+(st.avg!=null?Math.round(st.avg/60000)+'分':'—')+' | '+(st.max!=null?Math.round(st.max/60000)+'分':'—')+' |\n';
   });
   s+='\n';
   keys.forEach(k=>{s+='\n---\n\n'+mdDay(k,false);});
@@ -808,10 +807,9 @@ function openSheet(title){
 function closeSheet(){$('#sheet').classList.remove('on');}
 
 /* ---------- 事件绑定 ---------- */
-$('#bN').onclick=()=>doCrave('n');
-$('#bU').onclick=()=>doCrave('u');
+$('#bN').onclick=doCrave;
 $('#bS').onclick=doSmoke;
-$('#bR').onclick=doResist;
+
 $('#bFix').onclick=()=>openFix(null);
 $('#bPer').onclick=openPeriods;
 $('#bStat').onclick=openStat;
@@ -849,8 +847,7 @@ $('#top').onclick=()=>{
 
 /* 计时刷新 */
 setInterval(()=>{
-  const ls=lastSmoke();
-  $('#sinceT').textContent=ls?dur(Date.now()-ls):'—';
+  syncLabel();
   if(S.ep)$('#pendT').textContent=dur(Date.now()-S.ep.start);
 },1000);
 
