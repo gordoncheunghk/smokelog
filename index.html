@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<title>戒烟打卡 Smoke Log</title>
+<meta name="apple-mobile-web-app-title" content="戒烟打卡">
+<meta name="application-name" content="戒烟打卡">
+<meta name="description" content="戒烟打卡：念/续→点时差、补打卡、时段小计与上限提醒、每日统计、Markdown 存档">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0f14">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:#0b0f14;color:#e8eef6;font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#top{display:flex;align-items:center;gap:8px;padding:8px 14px 2px;font-size:12px;color:#7f8fa6}
+#top b{color:#e8eef6;font-weight:700}
+#top .grow{flex:1}
+#hero{padding:2px 14px 6px;display:flex;align-items:flex-end;gap:14px}
+#hero .big{font-size:clamp(40px,11vw,64px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#hero .big small{font-size:.36em;font-weight:700;color:#8b9cb0;margin-left:4px}
+#hero .lim{font-size:13px;color:#8b9cb0;padding-bottom:6px;line-height:1.5}
+#hero .lim b{color:#cfdae8}
+#hero .grow{flex:1}
+#since{text-align:right;font-variant-numeric:tabular-nums}
+#since b{display:block;font-size:clamp(20px,5.2vw,28px);font-weight:800;color:#7dd3fc}
+#since span{font-size:11px;color:#6b7c92}
+#pend{margin:0 14px 6px;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:700;background:#2a1f06;color:#fbbf24;display:none;align-items:center;gap:8px}
+#pend.on{display:flex}
+#pend .grow{flex:1}
+#pend b{font-variant-numeric:tabular-nums;font-size:16px}
+#fix{margin:0 14px 6px;border-radius:12px;padding:9px 12px;font-size:13px;background:#0f2230;color:#9fd8f5;display:none;align-items:center;gap:8px}
+#fix.on{display:flex}
+#fix .grow{flex:1}
+#fix button{border:0;border-radius:8px;background:#1b3a4b;color:#c9ecff;font-size:12px;font-weight:800;padding:6px 10px}
+#pstrip{display:flex;gap:6px;overflow-x:auto;padding:2px 14px 8px;scrollbar-width:none}
+#pstrip::-webkit-scrollbar{display:none}
+.pc{flex:0 0 auto;border-radius:10px;background:#151d27;border:1px solid #1e2a38;padding:6px 9px;font-size:11px;color:#8b9cb0;text-align:center;line-height:1.25}
+.pc b{display:block;font-size:14px;color:#cfdae8;font-variant-numeric:tabular-nums}
+.pc.now{border-color:#2563eb;background:#0f1b2e}
+.pc.over{border-color:#dc2626;background:#2a0f12}
+.pc.over b{color:#fca5a5}
+.pc.full b{color:#fbbf24}
+#acts{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1.35fr .62fr;gap:8px;padding:0 14px 4px;min-height:0}
+#acts button{border:0;border-radius:18px;font-weight:800;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0}
+#acts button small{font-size:11px;font-weight:600;opacity:.72;letter-spacing:0}
+#bN{background:linear-gradient(180deg,#fcd34d,#f59e0b);color:#2a1a00;font-size:clamp(26px,7vw,36px)}
+#bS{background:linear-gradient(180deg,#fb7185,#dc2626);color:#2a0407;font-size:clamp(26px,7vw,36px)}
+#bU{background:#17222f;color:#9fd8f5;font-size:clamp(17px,4.4vw,22px);border:1px solid #23384a}
+#bR{background:#0f2a1c;color:#86efac;font-size:clamp(17px,4.4vw,22px);border:1px solid #1d4b32}
+#acts button:active{filter:brightness(.92);transform:scale(.987)}
+#bar3{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px 14px calc(10px + env(safe-area-inset-bottom))}
+#bar3 button{height:46px;border:0;border-radius:12px;background:#1b2430;color:#cfdae8;font-size:13px;font-weight:700}
+#bar3 button:active{background:#26313f}
+#toast{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);background:#1f2a38;color:#e8eef6;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.18s;max-width:86vw;text-align:center;z-index:60}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.warn{background:#3b1216;color:#fecaca}
+/* sheet */
+#sheet{position:fixed;inset:0;z-index:50;background:rgba(4,8,12,.72);display:none}
+#sheet.on{display:block}
+#shIn{position:absolute;inset:0;background:#0e141c;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom)) env(safe-area-inset-left)}
+#shHead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #18222e}
+#shHead b{flex:1;font-size:16px}
+#shHead button{border:0;background:#1b2430;color:#cfdae8;border-radius:10px;width:38px;height:38px;font-size:16px;font-weight:800}
+#shBody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 14px 30px}
+.h{font-size:12px;color:#6b7c92;font-weight:700;letter-spacing:.06em;margin:16px 0 8px}
+.h:first-child{margin-top:0}
+.row{display:flex;gap:8px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{border:1px solid #22303f;background:#141d27;color:#9fb0c4;border-radius:10px;padding:9px 12px;font-size:13px;font-weight:700}
+.chip.sel{background:#12324a;border-color:#2563eb;color:#bfe6ff}
+.chip.warn{border-color:#7f1d1d;color:#fca5a5}
+.step{display:flex;align-items:center;gap:10px;background:#141d27;border:1px solid #22303f;border-radius:14px;padding:6px 8px}
+.step button{width:54px;height:54px;border:0;border-radius:10px;background:#22303f;color:#e8eef6;font-size:24px;font-weight:800}
+.step .v{flex:1;text-align:center;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.prim{width:100%;height:58px;border:0;border-radius:14px;background:linear-gradient(180deg,#fb7185,#dc2626);color:#2a0407;font-size:17px;font-weight:800;margin-top:16px}
+.prim.blue{background:linear-gradient(180deg,#60a5fa,#2563eb);color:#061426}
+.prim.ghost{background:#1b2430;color:#cfdae8}
+.prim.sm{height:48px;font-size:15px;margin-top:10px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.tbl th,.tbl td{padding:7px 6px;border-bottom:1px solid #18222e;text-align:left}
+.tbl th{color:#6b7c92;font-size:11px;font-weight:700;letter-spacing:.04em}
+.tbl td.r,.tbl th.r{text-align:right}
+.tbl tr.me td{color:#bfe6ff}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kv div{background:#141d27;border:1px solid #1e2a38;border-radius:12px;padding:10px 12px}
+.kv span{display:block;font-size:11px;color:#6b7c92}
+.kv b{font-size:21px;font-variant-numeric:tabular-nums}
+.peat{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #18222e}
+.peat .nm{flex:1;min-width:0}
+.peat .nm b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.peat .nm span{font-size:11px;color:#6b7c92}
+.peat>button{border:0;border-radius:9px;background:#22303f;color:#cfdae8;font-size:12px;font-weight:700;padding:8px 10px}
+input[type=text],textarea{user-select:text;-webkit-user-select:text;width:100%;background:#141d27;border:1px solid #22303f;border-radius:12px;color:#e8eef6;font-size:16px;padding:13px 12px;font-family:inherit}
+pre.md{background:#0a1017;border:1px solid #18222e;border-radius:12px;padding:12px;font-size:11px;line-height:1.45;color:#9fb0c4;overflow:auto;max-height:46vh;white-space:pre;user-select:text;-webkit-user-select:text}
+.note{font-size:12px;color:#6b7c92;line-height:1.5;margin:8px 0 0}
+#sheet2{position:fixed;inset:0;z-index:55;background:rgba(4,8,12,.8);display:none}
+#sheet2.on{display:block}
+#sh2In{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);background:#0e141c;border:1px solid #1e2a38;border-radius:16px;max-height:86vh;overflow:auto;padding:16px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <b>🚭 戒烟打卡</b><span id="ver">v1.0.0</span>
+    <div class="grow"></div>
+    <span id="dateLbl">—</span>
+  </div>
+
+  <div id="hero">
+    <div class="big"><span id="todayN">0</span><small>根</small></div>
+    <div class="lim">上限 <b id="todayLim">0</b> · 念头 <b id="todayCrav">0</b> · 挺过 <b id="todayRes">0</b><br><span id="todayState">—</span></div>
+    <div class="grow"></div>
+    <div id="since"><b id="sinceT">—</b><span>距上根</span></div>
+  </div>
+
+  <div id="pend">
+    <span>念头</span><b id="pendT">0:00</b><span id="pendU"></span>
+    <div class="grow"></div><span style="font-weight:600;font-size:11px;color:#a16207">点「点」=抽了 · 点「挺过」=忍过</span>
+  </div>
+
+  <div id="fix">
+    <div class="grow">已记 <b id="fixQty">1</b> 根 · 时段：<b id="fixP">—</b></div>
+    <button id="fixChange">改时段</button>
+  </div>
+
+  <div id="pstrip"></div>
+
+  <div id="acts">
+    <button id="bN">念<small>有想抽的念头</small></button>
+    <button id="bS">点<small>抽了一根</small></button>
+    <button id="bU">续<small>念头又来</small></button>
+    <button id="bR">挺过<small>没抽，忍住了</small></button>
+  </div>
+
+  <div id="bar3">
+    <button id="bFix">补打卡</button>
+    <button id="bPer">时段</button>
+    <button id="bStat">统计</button>
+    <button id="bExp">导出</button>
+  </div>
+</div>
+
+<div id="sheet"><div id="shIn">
+  <div id="shHead"><b id="shTitle"></b><button id="shClose">✕</button></div>
+  <div id="shBody"></div>
+</div></div>
+
+<div id="sheet2"><div id="sh2In"></div></div>
+<div id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+const LS='smokelog.v1', VER='v1.0.0';
+const WD=['周日','周一','周二','周三','周四','周五','周六'];
+
+const DEF=[
+ {n:'起床·早',f:'05:30',t:'07:30',lim:2},
+ {n:'早饭前后',f:'07:30',t:'09:00',lim:2},
+ {n:'厕所',f:'',t:'',lim:1},
+ {n:'上午',f:'09:00',t:'11:30',lim:2},
+ {n:'午饭前后',f:'11:30',t:'13:00',lim:2},
+ {n:'起床·午',f:'13:00',t:'14:30',lim:1},
+ {n:'下午',f:'14:30',t:'17:30',lim:2},
+ {n:'晚饭前后',f:'17:30',t:'19:30',lim:3},
+ {n:'喝茶·小酌',f:'19:30',t:'21:00',lim:2},
+ {n:'听歌·看剧·刷手机',f:'21:00',t:'23:30',lim:2},
+ {n:'睡前',f:'23:30',t:'05:30',lim:1},
+ {n:'其它',f:'',t:'',lim:0,fb:true}
+];
+
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const uid=()=>Math.random().toString(36).slice(2,8);
+
+function load(){
+  try{const r=JSON.parse(localStorage.getItem(LS)||'null');
+    if(r&&r.v===1&&Array.isArray(r.periods)&&Array.isArray(r.events)) return r;
+  }catch(e){}
+  return {v:1,periods:DEF.map(p=>({id:uid(),n:p.n,f:p.f,t:p.t,lim:p.lim,fb:!!p.fb})),events:[],ep:null,start:dk(Date.now())};
+}
+let S=load();
+function save(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}}
+
+/* ---------- 时间工具 ---------- */
+function dk(ms){const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function hm(ms){const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes());}
+function hms(ms){const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());}
+function mins(hmStr){const a=hmStr.split(':').map(Number);return a[0]*60+a[1];}
+function dur(ms){if(ms<0)ms=0;const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),ss=s%60;return h?h+':'+pad(m)+':'+pad(ss):m+':'+pad(ss);}
+function durCN(ms){if(ms==null)return '—';if(ms<0)ms=0;const m=Math.round(ms/60000);if(m<1)return '<1分';if(m<60)return m+'分';const h=Math.floor(m/60),r=m%60;return r?h+'小时'+r+'分':h+'小时';}
+function todayKey(){return dk(Date.now());}
+
+/* ---------- 时段 ---------- */
+function periodById(id){return S.periods.find(p=>p.id===id)||null;}
+function fbPeriod(){return S.periods.find(p=>p.fb)||null;}
+function periodAt(ms){
+  const d=new Date(ms),m=d.getHours()*60+d.getMinutes();
+  for(const p of S.periods){
+    if(!p.f||!p.t)continue;
+    const a=mins(p.f),b=mins(p.t);
+    if(a<b){if(m>=a&&m<b)return p;}else if(a>b){if(m>=a||m<b)return p;}
+  }
+  return fbPeriod();
+}
+function periodName(e){const p=periodById(e.pid);return p?p.n:'未分';}
+
+/* ---------- 统计 ---------- */
+function evsOf(key){return S.events.filter(e=>dk(e.t)===key).sort((a,b)=>a.t-b.t);}
+function cntOf(evs,pid){return evs.filter(e=>e.k==='s'&&e.pid===pid).reduce((a,e)=>a+(e.qty||1),0);}
+function dayStat(key){
+  const evs=evsOf(key),sm=evs.filter(e=>e.k==='s'),rs=evs.filter(e=>e.k==='r');
+  const total=sm.reduce((a,e)=>a+(e.qty||1),0);
+  const gaps=[];sm.forEach(e=>{if(e.gap!=null)gaps.push(e.gap);});
+  const winGaps=rs.filter(e=>e.gap!=null).map(e=>e.gap);
+  const resGaps=gaps.concat(winGaps);
+  const sum=resGaps.reduce((a,b)=>a+b,0);
+  const periods=S.periods.map(p=>({p,c:cntOf(evs,p.id)}));
+  return {key,evs,sm,rs,total,crav:evs.filter(e=>e.k==='n').length,
+    direct:sm.filter(e=>e.gap==null).length,resisted:rs.length,
+    avg:resGaps.length?sum/resGaps.length:null,
+    max:resGaps.length?Math.max.apply(null,resGaps):null,
+    min:resGaps.length?Math.min.apply(null,resGaps):null,
+    periods,limit:S.periods.reduce((a,p)=>a+(p.lim||0),0)};
+}
+function lastSmoke(){let t=null;S.events.forEach(e=>{if(e.k==='s'&&(t==null||e.t>t))t=e.t;});return t;}
+
+/* ---------- 渲染 ---------- */
+let lastAdded=null;
+function render(){
+  const st=dayStat(todayKey());
+  const d=new Date();
+  $('#dateLbl').textContent=(d.getMonth()+1)+'月'+d.getDate()+'日 '+WD[d.getDay()];
+  $('#todayN').textContent=st.total;
+  $('#todayLim').textContent=st.limit||'—';
+  $('#todayCrav').textContent=st.crav;
+  $('#todayRes').textContent=st.resisted;
+  const over=st.periods.filter(x=>x.p.lim>0&&x.c>x.p.lim);
+  const stateTxt=over.length?'<span style="color:#fca5a5">超上限：'+over.map(x=>x.p.n+' +'+(x.c-x.p.lim)).join('、')+'</span>'
+    :('均时差 '+(st.avg!=null?durCN(st.avg):'—')+' · 最长 '+(st.max!=null?durCN(st.max):'—'));
+  $('#todayState').innerHTML=stateTxt;
+
+  const ls=lastSmoke();
+  $('#sinceT').textContent=ls?dur(Date.now()-ls):'—';
+
+  const ep=S.ep;
+  $('#pend').classList.toggle('on',!!ep);
+  if(ep){
+    $('#pendT').textContent=dur(Date.now()-ep.start);
+    $('#pendU').textContent=ep.urges.length?('· 续念 '+ep.urges.length+' 次'):'';
+  }
+
+  const strip=$('#pstrip');
+  strip.innerHTML='';
+  st.periods.forEach(({p,c})=>{
+    if(!c&&p.id!==(periodAt(Date.now())||{}).id)return;
+    const div=document.createElement('div');
+    div.className='pc'+(p.id===(periodAt(Date.now())||{}).id?' now':'');
+    if(p.lim>0&&c>p.lim)div.className+=' over';
+    else if(p.lim>0&&c>=p.lim)div.className+=' full';
+    div.innerHTML=p.n+'<b>'+c+(p.lim?'/'+p.lim:'')+'</b>';
+    div.dataset.pid=p.id;
+    div.onclick=()=>openPeriodForDay(p.id,c);
+    strip.appendChild(div);
+  });
+
+  if(lastAdded&&lastAdded.id&&S.events.some(e=>e.id===lastAdded.id)&&Date.now()-lastAdded.at<20000){
+    $('#fix').classList.add('on');
+    $('#fixQty').textContent=lastAdded.qty;
+    $('#fixP').textContent=lastAdded.pn;
+  }else{
+    $('#fix').classList.remove('on');
+  }
+}
+
+/* ---------- toast / 震动 ---------- */
+let tt=null;
+function toast(msg,warn){
+  const el=$('#toast');el.textContent=msg;el.className='on'+(warn?' warn':'');
+  clearTimeout(tt);tt=setTimeout(()=>{el.className='';},2200);
+}
+function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms);}catch(e){}}
+
+/* ---------- 记录动作 ---------- */
+function addEvent(o){
+  o.id=uid();
+  S.events.push(o);
+  save();
+  return o;
+}
+function checkLimit(pid,qty){
+  const p=periodById(pid);if(!p||!p.lim)return;
+  const c=cntOf(evsOf(todayKey()),pid);
+  if(c>p.lim){toast('⚠️ '+p.n+' 已 '+c+' 根 / 上限 '+p.lim,1);buzz([40,60,40]);}
+  else if(c===p.lim){toast('⚠️ '+p.n+' 到上限 '+p.lim+' 根了',1);buzz(120);}
+}
+function doCrave(kind){
+  const now=Date.now();
+  if(!S.ep){S.ep={start:now,urges:[]};}
+  else if(kind==='u'){S.ep.urges.push(now);}
+  else{S.ep.urges.push(now);}
+  addEvent({t:now,k:'n',pid:(periodAt(now)||{}).id||null});
+  save();render();
+  toast(kind==='u'?'续念已记（'+ (S.ep.urges.length) +' 次）':'念头开始记时');
+  buzz(30);
+}
+function doSmoke(){
+  const now=Date.now();
+  const pid=(periodAt(now)||{}).id||null;
+  const gap=S.ep?now-S.ep.start:null;
+  const urg=S.ep?S.ep.urges.length:0;
+  const e=addEvent({t:now,k:'s',pid,qty:1,gap,urg});
+  S.ep=null;save();
+  lastAdded={id:e.id,at:now,qty:1,pn:(periodById(pid)||{n:'未分'}).n};
+  render();checkLimit(pid,1);
+  if(gap!=null)toast('已记 1 根 · 这次忍了 '+durCN(gap));
+  else toast('已记 1 根（未记念头）');
+  buzz([20,40,20]);
+}
+function doResist(){
+  const now=Date.now();
+  if(!S.ep){toast('先点「念」记下念头，再点「挺过」');buzz(20);return;}
+  const gap=now-S.ep.start;
+  addEvent({t:now,k:'r',pid:(periodAt(now)||{}).id||null,gap,urg:S.ep.urges.length});
+  S.ep=null;save();render();
+  toast('挺住了 · 忍了 '+durCN(gap));buzz([30,50,30]);
+}
+
+/* ---------- 撤销 ---------- */
+function undo(){
+  if(!S.events.length){toast('没有可撤销的记录');return;}
+  const e=S.events.pop();
+  const nm={n:'念头',s:'点烟',r:'挺过'}[e.k]||'记录';
+  save();render();
+  toast('已撤销：'+hm(e.t)+' '+nm);
+}
+
+/* ---------- 补打卡 ---------- */
+let fx={pid:null,qty:1,t:null};
+function openFix(preId){
+  const now=Date.now();
+  const cur=preId?periodById(preId):periodAt(now);
+  fx={pid:cur?cur.id:null,qty:1,t:now};
+  openSheet('补打卡（上 1 根 / 之前漏记）');
+  renderFix();
+}
+/* 补打卡：选中有时段的类别时，把时间挪进那个时段的窗口 */
+function snapToPeriod(p,nowMs){
+  const d=new Date(nowMs),m=d.getHours()*60+d.getMinutes();
+  const a=mins(p.f),b=mins(p.t);
+  const inWin=a<b?(m>=a&&m<b):(m>=a||m<b);
+  if(inWin)return nowMs;
+  const mk=t=>{const x=new Date(nowMs);x.setHours(Math.floor(t/60)%24,t%60,0,0);return x.getTime();};
+  const end=mk(b);
+  if(end<nowMs)return end-15*60000;
+  return nowMs;
+}
+function renderFix(){
+  const b=$('#shBody');
+  let chips='';
+  S.periods.forEach(p=>{
+    chips+='<div class="chip'+(p.id===fx.pid?' sel':'')+'" data-pid="'+p.id+'">'+p.n+'</div>';
+  });
+  b.innerHTML=
+   '<div class="h">时段（选这根算在哪个时段）</div><div class="chips" id="fxP">'+chips+'</div>'+
+   '<div class="h">数量</div><div class="step"><button data-q="-1">−</button><div class="v" id="fxQ">1</div><button data-q="1">+</button></div>'+
+   '<div class="h">时间</div><div class="step"><button data-m="-30">−30分</button><div class="v" id="fxT">'+hm(fx.t)+'</div><button data-m="30">+30分</button></div>'+
+   '<div class="note" id="fxNote"></div>'+
+   '<button class="prim" id="fxGo">确认补记</button>'+
+   '<button class="prim ghost sm" id="fxCancel">取消</button>';
+  const upd=()=>{
+    $('#fxQ').textContent=fx.qty;
+    $('#fxT').textContent=hm(fx.t);
+    const p=periodById(fx.pid);
+    const c=p?cntOf(evsOf(todayKey()),p.id):0;
+    $('#fxNote').textContent=p?('该时段今日已记 '+c+' 根'+(p.lim?('，上限 '+p.lim):'')):'';
+  };
+  b.querySelectorAll('#fxP .chip').forEach(el=>el.onclick=()=>{
+    fx.pid=el.dataset.pid;
+    b.querySelectorAll('#fxP .chip').forEach(x=>x.classList.toggle('sel',x.dataset.pid===fx.pid));
+    const p=periodById(fx.pid);
+    if(p&&p.f&&p.t)fx.t=snapToPeriod(p,Date.now());
+    upd();
+  });
+  b.querySelectorAll('[data-q]').forEach(el=>el.onclick=()=>{fx.qty=Math.max(1,Math.min(20,fx.qty+Number(el.dataset.q)));upd();});
+  b.querySelectorAll('[data-m]').forEach(el=>el.onclick=()=>{fx.t+=Number(el.dataset.m)*60000;if(fx.t>Date.now())fx.t=Date.now();upd();});
+  $('#fxGo').onclick=()=>{
+    const p=periodById(fx.pid);
+    const e=addEvent({t:fx.t,k:'s',pid:fx.pid,qty:fx.qty,gap:null,urg:0,makeup:true});
+    lastAdded={id:e.id,at:Date.now(),qty:fx.qty,pn:p?p.n:'未分'};
+    closeSheet();render();
+    toast('已补记 '+fx.qty+' 根 · '+(p?p.n:''));buzz(40);
+    setTimeout(()=>checkLimit(fx.pid,fx.qty),120);
+  };
+  $('#fxCancel').onclick=closeSheet;
+  upd();
+}
+
+/* 点时段标签 -> 看该时段今日明细 + 可改最近一根 */
+function openPeriodForDay(pid,c){
+  const p=periodById(pid);if(!p)return;
+  const evs=evsOf(todayKey()).filter(e=>e.pid===pid);
+  let rows='';
+  evs.forEach(e=>{
+    rows+='<tr><td>'+hm(e.t)+'</td><td>'+(e.k==='s'?'点 '+((e.qty||1)>1?e.qty+'根':''):e.k==='r'?'挺过':'念头')+'</td><td class="r">'+(e.gap!=null?durCN(e.gap):'—')+'</td></tr>';
+  });
+  openSheet(p.n+' · 今日 '+c+(p.lim?' / '+p.lim:'')+' 根');
+  $('#shBody').innerHTML=
+    (rows?'<table class="tbl"><tr><th>时间</th><th>事件</th><th class="r">时差</th></tr>'+rows+'</table>':'<div class="note">该时段今天还没有记录。</div>')+
+    '<button class="prim blue" id="pfix">给这个时段补记</button>';
+  $('#pfix').onclick=()=>openFix(pid);
+}
+
+/* ---------- 时段设置 ---------- */
+function openPeriods(){
+  openSheet('时段与上限');
+  renderPeriods();
+}
+function renderPeriods(){
+  let rows='';
+  const st=dayStat(todayKey());
+  S.periods.forEach(p=>{
+    const c=cntOf(evsOf(todayKey()),p.id);
+    rows+='<div class="peat"><div class="nm"><b>'+p.n+(p.fb?' · 兜底':'')+'</b><span>'+(p.f?(p.f+'–'+p.t):'手动归类')+' · 今日 '+c+' 根 · 上限 '+(p.lim||'不限')+'</span></div>'+
+      '<button data-edit="'+p.id+'">改</button></div>';
+  });
+  $('#shBody').innerHTML=
+    '<div class="h">今日合计 '+st.total+' 根 · 上限合计 '+st.limit+' 根</div>'+rows+
+    '<button class="prim blue" id="pAdd">＋ 添加时段</button>'+
+    '<div class="note">有时间段的按手机时间自动归类；「手动归类」的时段（厕所、喝茶…）要点「改时段」或在补打卡里选。上限 0 = 不提醒。</div>';
+  $('#pAdd').onclick=()=>editPeriod(null);
+  $('#shBody').querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>editPeriod(el.dataset.edit));
+}
+
+let EP=null;
+function editPeriod(id){
+  const p=id?JSON.parse(JSON.stringify(periodById(id))):{id:null,n:'新时段',f:'',t:'',lim:2,fb:false};
+  EP={p,isNew:!id};
+  renderEdit();
+}
+function clampHM(h,m){
+  h=((h%24)+24)%24;
+  if(m>=60){m=0;h=(h+1)%24;} if(m<0){m=45;h=(h+23)%24;}
+  return pad(h)+':'+pad(m);
+}
+function renderEdit(){
+  const p=EP.p;
+  const sh2=$('#sheet2');
+  sh2.classList.add('on');
+  const f=p.f||'—',t=p.t||'—';
+  $('#sh2In').innerHTML=
+   '<div class="h">名称</div><input type="text" id="peN" value="'+p.n.replace(/"/g,'&quot;')+'">'+
+   '<div class="h">自动时段（时间窗）</div>'+
+   '<div class="step" style="margin-bottom:6px"><button data-k="fh-">−</button><div class="v" style="font-size:20px">起 '+f+'</div><button data-k="fh+">+</button></div>'+
+   '<div class="step"><button data-k="th-">−</button><div class="v" style="font-size:20px">止 '+t+'</div><button data-k="th+">+</button></div>'+
+   '<div class="note">按 15 分钟调整。跨零点（如 23:30–05:30）直接设成起 &gt; 止。</div>'+
+   '<div class="h">该时段上限（根）</div><div class="step"><button data-k="lim-">−</button><div class="v">'+(p.lim||0)+'</div><button data-k="lim+">+</button></div>'+
+   '<div class="note">0 = 只统计不提醒。</div>'+
+   '<button class="prim blue" id="peSave">保存</button>'+
+   (EP.isNew?'':'<button class="prim ghost sm" id="peDel">删除这个时段</button>')+
+   '<button class="prim ghost sm" id="peCancel">取消</button>';
+  const redraw=()=>{$('#sh2In').querySelectorAll('.v')[0].textContent='起 '+(EP.p.f||'—');};
+  $('#sh2In').querySelectorAll('[data-k]').forEach(el=>el.onclick=()=>{
+    const k=el.dataset.k;
+    if(k==='lim+')EP.p.lim=Math.min(30,(EP.p.lim||0)+1);
+    if(k==='lim-')EP.p.lim=Math.max(0,(EP.p.lim||0)-1);
+    if(k[0]==='f'||k[0]==='t'){
+      const isFrom=k[0]==='f';
+      let cur=isFrom?EP.p.f:EP.p.t;
+      if(!cur){
+        const d=new Date(),mm=Math.floor(d.getMinutes()/15)*15,hh=d.getHours();
+        if(isFrom){EP.p.f=pad(hh)+':'+pad(mm);}
+        else{
+          let m2=mm,h2=hh;
+          if(EP.p.f){const a=mins(EP.p.f);h2=Math.floor((a+60)/60)%24;m2=(a+60)%60;}
+          else h2=(hh+1)%24;
+          EP.p.t=pad(h2)+':'+pad(m2);
+        }
+        renderEdit();return;
+      }
+      const [h,m]=cur.split(':').map(Number);
+      const nh=clampHM(h+(k[1]==='h-'?-1:1),m);
+      if(isFrom)EP.p.f=nh;else EP.p.t=nh;
+    }
+    renderEdit();
+  });
+  $('#peSave').onclick=()=>{
+    const nm=$('#peN').value.trim();
+    if(!nm){toast('给时段起个名字');return;}
+    EP.p.n=nm;
+    if(EP.isNew){EP.p.id=uid();S.periods.push(EP.p);}
+    else{const i=S.periods.findIndex(x=>x.id===EP.p.id);S.periods[i]=EP.p;}
+    save();$('#sheet2').classList.remove('on');EP=null;
+    if($('#sheet').classList.contains('on'))renderPeriods();
+    render();toast('已保存');
+  };
+  $('#peCancel').onclick=()=>{$('#sheet2').classList.remove('on');EP=null;};
+  if(!EP.isNew)$('#peDel').onclick=()=>{
+    if(!confirm('删除「'+EP.p.n+'」？该时段的历史记录会变成「未分」。'))return;
+    const id=EP.p.id;
+    S.periods=S.periods.filter(x=>x.id!==id);
+    S.events.forEach(e=>{if(e.pid===id)e.pid=null;});
+    save();$('#sheet2').classList.remove('on');EP=null;
+    renderPeriods();render();toast('已删除');
+  };
+}
+
+/* ---------- 统计 ---------- */
+function openStat(){
+  openSheet('统计');
+  const key=todayKey(),st=dayStat(key);
+  let prows='';
+  st.periods.forEach(({p,c})=>{
+    if(!c&&!p.lim)return;
+    const over=p.lim>0&&c>p.lim;
+    prows+='<tr><td>'+p.n+'</td><td class="r">'+c+'</td><td class="r">'+(p.lim||'—')+'</td><td class="r" style="color:'+(over?'#fca5a5':'#8b9cb0')+'">'+(p.lim?(over?'超'+(c-p.lim):(c===p.lim?'到顶':'余'+(p.lim-c))):'—')+'</td></tr>';
+  });
+  let drows='';
+  st.evs.forEach(e=>{
+    const nm=e.k==='s'?('点'+((e.qty||1)>1?' ×'+e.qty:'')):e.k==='r'?'挺过':'念头';
+    drows+='<tr'+(e.gap!=null?'':'')+'><td>'+hm(e.t)+'</td><td>'+nm+'</td><td>'+periodName(e)+'</td><td class="r">'+(e.gap!=null?durCN(e.gap):'—')+'</td></tr>';
+  });
+  let hrows='',days=[];
+  for(let i=0;i<14;i++){
+    const d=dk(Date.now()-i*86400000);
+    const s=dayStat(d);
+    if(!s.evs.length)continue;
+    days.push(s);
+    hrows+='<tr'+(d===key?' class="me"':'')+'><td>'+d.slice(5)+' '+WD[new Date(d+'T12:00:00').getDay()]+'</td><td class="r">'+s.total+'</td><td class="r">'+s.crav+'</td><td class="r">'+s.resisted+'</td><td class="r">'+(s.avg!=null?Math.round(s.avg/60000)+'分':'—')+'</td><td class="r">'+(s.max!=null?Math.round(s.max/60000)+'分':'—')+'</td></tr>';
+  }
+  const last7=days.slice(0,7);
+  const tot7=last7.reduce((a,s)=>a+s.total,0);
+  const avg7=last7.length?(tot7/last7.length).toFixed(1):'—';
+  $('#shBody').innerHTML=
+    '<div class="kv">'+
+      '<div><span>今日抽了</span><b>'+st.total+' 根</b></div>'+
+      '<div><span>念头 / 挺过</span><b>'+st.crav+' / '+st.resisted+'</b></div>'+
+      '<div><span>念→点 平均时差</span><b>'+(st.avg!=null?durCN(st.avg):'—')+'</b></div>'+
+      '<div><span>最长忍住</span><b>'+(st.max!=null?durCN(st.max):'—')+'</b></div>'+
+    '</div>'+
+    '<div class="h">时段小计（今日）</div>'+
+    '<table class="tbl"><tr><th>时段</th><th class="r">根数</th><th class="r">上限</th><th class="r">状态</th></tr>'+prows+'</table>'+
+    '<div class="h">明细（今日）</div>'+
+    (drows?'<table class="tbl"><tr><th>时间</th><th>事件</th><th>时段</th><th class="r">时差</th></tr>'+drows+'</table>':'<div class="note">今天还没有记录。</div>')+
+    '<div class="h">近 14 天（日均近 7 天 '+avg7+' 根/天）</div>'+
+    (hrows?'<table class="tbl"><tr><th>日期</th><th class="r">根</th><th class="r">念</th><th class="r">挺过</th><th class="r">均时差</th><th class="r">最长</th></tr>'+hrows+'</table>':'<div class="note">还没有历史数据。</div>');
+}
+
+/* ---------- Markdown ---------- */
+function mdDay(key,withHead){
+  const st=dayStat(key);
+  const d=new Date(key+'T12:00:00');
+  const gaps=[];st.sm.forEach(e=>{if(e.gap!=null)gaps.push(e.gap);});
+  st.rs.forEach(e=>{if(e.gap!=null)gaps.push(e.gap);});
+  const fm='---\ntype: smoke-log\ndate: '+key+'\nweekday: '+WD[d.getDay()]+
+    '\nsmoked: '+st.total+'\ndaily_limit: '+st.limit+
+    '\ncravings: '+st.crav+'\nresisted: '+st.resisted+
+    '\ndirect_smokes: '+st.direct+
+    '\navg_gap_min: '+(st.avg!=null?Math.round(st.avg/60000):'null')+
+    '\nmax_gap_min: '+(st.max!=null?Math.round(st.max/60000):'null')+
+    '\ntags: [戒烟打卡]\n---\n';
+  let periodRows='';
+  st.periods.forEach(({p,c})=>{
+    if(!c)return;
+    const over=p.lim>0&&c>p.lim;
+    periodRows+='| '+p.n+' | '+c+' | '+(p.lim||'—')+' | '+(p.lim?(over?'超 '+(c-p.lim):(c===p.lim?'到顶':'余 '+(p.lim-c))):'—')+' |\n';
+  });
+  if(!periodRows)periodRows='| （无） | 0 | — | — |\n';
+  let detail='';
+  st.evs.forEach(e=>{
+    const nm=e.k==='s'?('点烟'+((e.qty||1)>1?' ×'+e.qty:'')):e.k==='r'?'挺过':'念头';
+    detail+='| '+hm(e.t)+' | '+nm+' | '+periodName(e)+' | '+(e.gap!=null?durCN(e.gap):'—')+' |\n';
+  });
+  let s='';
+  if(withHead)s+=fm;
+  s+='## '+key+'（'+WD[d.getDay()]+'）\n\n';
+  s+='- 抽了 **'+st.total+' 根**（今日上限合计 '+st.limit+'）\n';
+  s+='- 念头 '+st.crav+' 次 · 挺过 '+st.resisted+' 次 · 无念直接抽 '+st.direct+' 次\n';
+  s+='- 念→点 平均时差 **'+(st.avg!=null?durCN(st.avg):'—')+'** · 最长 '+(st.max!=null?durCN(st.max):'—')+'\n\n';
+  s+='### 时段小计\n\n| 时段 | 根数 | 上限 | 状态 |\n| --- | --- | --- | --- |\n'+periodRows;
+  s+='\n### 明细\n\n| 时间 | 事件 | 时段 | 时差 |\n| --- | --- | --- | --- |\n'+detail;
+  return s;
+}
+function mdAll(){
+  const keys=Array.from(new Set(S.events.map(e=>dk(e.t)))).sort().reverse();
+  if(!keys.length)return '# 戒烟打卡\n\n还没有记录。\n';
+  let s='---\ntype: smoke-log-archive\nrange: '+keys[keys.length-1]+' ~ '+keys[0]+'\ndays: '+keys.length+'\ntags: [戒烟打卡]\n---\n\n# 🚭 戒烟打卡存档\n\n';
+  s+='| 日期 | 根数 | 念头 | 挺过 | 均时差 | 最长 |\n| --- | --- | --- | --- | --- | --- |\n';
+  keys.forEach(k=>{
+    const st=dayStat(k);
+    s+='| '+k+' | '+st.total+' | '+st.crav+' | '+st.resisted+' | '+(st.avg!=null?Math.round(st.avg/60000)+'分':'—')+' | '+(st.max!=null?Math.round(st.max/60000)+'分':'—')+' |\n';
+  });
+  s+='\n';
+  keys.forEach(k=>{s+='\n---\n\n'+mdDay(k,false);});
+  return s;
+}
+
+function copyText(txt){
+  const done=()=>toast('已复制，粘贴到笔记即可');
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done).catch(()=>fallback());
+  }else fallback();
+  function fallback(){
+    const ta=document.createElement('textarea');
+    ta.value=txt;ta.style.position='fixed';ta.style.left='-9999px';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');done();}catch(e){toast('复制失败，用下载');}
+    document.body.removeChild(ta);
+  }
+}
+function download(name,txt,type){
+  try{
+    const b=new Blob([txt],{type:type||'text/markdown;charset=utf-8'});
+    const u=URL.createObjectURL(b);
+    const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(u);a.remove();},1500);
+    toast('已下载 '+name);
+  }catch(e){toast('下载被浏览器拦，改用复制');}
+}
+function openExport(){
+  openSheet('导出 / 存档');
+  const key=todayKey();
+  const t1=mdDay(key,true), t2=mdAll();
+  $('#shBody').innerHTML=
+   '<div class="h">今日 Markdown（smoke_' + key + '.md）</div>'+
+   '<pre class="md" id="md1">'+esc(t1)+'</pre>'+
+   '<button class="prim blue sm" id="cp1">复制今日 MD</button>'+
+   '<button class="prim ghost sm" id="dl1">下载今日 MD</button>'+
+   '<div class="h">全部历史（smoke_all.md）</div>'+
+   '<pre class="md" id="md2">'+esc(t2)+'</pre>'+
+   '<button class="prim blue sm" id="cp2">复制全部 MD</button>'+
+   '<button class="prim ghost sm" id="dl2">下载全部 MD</button>'+
+   '<div class="h">备份 / 恢复（换手机用）</div>'+
+   '<button class="prim ghost sm" id="dlj">下载 JSON 备份</button>'+
+   '<label class="prim ghost sm" style="display:flex;align-items:center;justify-content:center;margin-top:10px">导入 JSON 备份<input type="file" id="upj" accept=".json,application/json" style="display:none"></label>'+
+   '<div class="note">Safari 下载会进「文件 → 下载」；放进 iCloud 或 Obsidian vault 的 personal/戒烟打卡/ 就是存档。</div>';
+  $('#cp1').onclick=()=>copyText(t1);
+  $('#dl1').onclick=()=>download('smoke_'+key+'.md',t1);
+  $('#cp2').onclick=()=>copyText(t2);
+  $('#dl2').onclick=()=>download('smoke_all.md',t2);
+  $('#dlj').onclick=()=>download('smoke_backup_'+key+'.json',JSON.stringify(S,null,1),'application/json');
+  $('#upj').onchange=ev=>{
+    const f=ev.target.files[0];if(!f)return;
+    const r=new FileReader();
+    r.onload=()=>{
+      try{
+        const o=JSON.parse(r.result);
+        if(!o.periods||!o.events)throw 0;
+        if(confirm('导入会覆盖当前数据（'+S.events.length+' 条），继续？')){
+          S=o;S.v=1;save();closeSheet();render();toast('已导入 '+S.events.length+' 条记录');
+        }
+      }catch(e){toast('文件格式不对');}
+    };
+    r.readAsText(f);
+  };
+}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+/* ---------- sheet ---------- */
+function openSheet(title){
+  $('#shTitle').textContent=title;
+  $('#shBody').innerHTML='';
+  $('#sheet').classList.add('on');
+}
+function closeSheet(){$('#sheet').classList.remove('on');}
+
+/* ---------- 事件绑定 ---------- */
+$('#bN').onclick=()=>doCrave('n');
+$('#bU').onclick=()=>doCrave('u');
+$('#bS').onclick=doSmoke;
+$('#bR').onclick=doResist;
+$('#bFix').onclick=()=>openFix(null);
+$('#bPer').onclick=openPeriods;
+$('#bStat').onclick=openStat;
+$('#bExp').onclick=openExport;
+$('#shClose').onclick=closeSheet;
+$('#sheet').onclick=ev=>{if(ev.target.id==='sheet')closeSheet();};
+$('#fixChange').onclick=()=>{
+  if(!lastAdded)return;
+  openSheet('改这一根的时段');
+  let chips='';
+  S.periods.forEach(p=>{chips+='<div class="chip" data-p="'+p.id+'">'+p.n+'</div>';});
+  $('#shBody').innerHTML='<div class="h">'+lastAdded.pn+' → 改到</div><div class="chips" id="rc">'+chips+'</div>'+
+    '<button class="prim ghost sm" id="rcDel">删掉这条记录</button>';
+  $('#shBody').querySelectorAll('#rc .chip').forEach(el=>el.onclick=()=>{
+    const ev=S.events.find(e=>e.id===lastAdded.id);
+    if(ev){ev.pid=el.dataset.p;save();lastAdded.pn=periodById(el.dataset.p).n;}
+    closeSheet();render();toast('已改到 '+lastAdded.pn);
+  });
+  $('#rcDel').onclick=()=>{
+    S.events=S.events.filter(e=>e.id!==lastAdded.id);
+    save();closeSheet();render();toast('已删除该记录');
+  };
+};
+document.addEventListener('keydown',e=>{
+  if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
+  if(e.key==='Backspace'||e.key==='z'||e.key==='Z'){undo();}
+});
+/* 双击顶部 = 撤销（触屏可用） */
+let tapN=0,tapT=0;
+$('#top').onclick=()=>{
+  const n=Date.now();
+  if(n-tapT<420){if(tapN>=1){undo();tapN=0;}}
+  tapT=n;tapN++;
+};
+
+/* 计时刷新 */
+setInterval(()=>{
+  const ls=lastSmoke();
+  $('#sinceT').textContent=ls?dur(Date.now()-ls):'—';
+  if(S.ep)$('#pendT').textContent=dur(Date.now()-S.ep.start);
+},1000);
+
+/* 跨天自动刷新 */
+let curDay=dk(Date.now());
+setInterval(()=>{const d=dk(Date.now());if(d!==curDay){curDay=d;render();}},20000);
+
+$('#ver').textContent=VER;
+render();
+if(!S.events.length){
+  setTimeout(()=>toast('先点「点」记一根 · 「念」记想抽的念头'),600);
+}
+})();
+</script>
+</body>
+</html>
